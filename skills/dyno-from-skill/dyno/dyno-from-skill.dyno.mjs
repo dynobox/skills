@@ -22,12 +22,12 @@ export default defineDyno({
     },
     {
       id: "codex",
-      model: "gpt-5.4-mini",
+      model: "gpt-5.5",
       permissionMode: "dangerous",
     },
     {
       id: "opencode",
-      model: "openai/gpt-5.4-mini",
+      model: "openai/gpt-5.5",
       permissionMode: "dangerous",
     },
   ],
