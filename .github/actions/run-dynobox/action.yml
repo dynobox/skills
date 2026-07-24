@@ -48,6 +48,10 @@ runs:
       shell: bash
       run: npm install -g @openai/codex
 
+    - name: Install OpenCode
+      shell: bash
+      run: npm i -g opencode-ai
+
     - name: Verify harness secrets
       shell: bash
       env:
