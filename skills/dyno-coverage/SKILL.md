@@ -40,7 +40,10 @@ Do not hand-write the HTML, CSS, or JavaScript.
      that behavior.
    - Prefer tight, accurate line ranges (the exact rule, example command, or
      prohibition) rather than whole sections.
-   - Include a concise one-line `note` explaining what the assertion checks.
+   - Include a short one-line `note` that says what the assertion checks.
+     Write it like a test name: a lowercase phrase with no closing period,
+     for example `consults the skill file before acting`. Scenario names use
+     the same style, and the coverage page shows notes next to them.
    - Assign a `kind` pill from: `skill`, `cmd`, `not`, `seq`, `anyOf`, `tool`,
      `artifact`, `http`, `mcp`, `verify`, `msg`.
    - Include scenario `status` (`"pass"` or `"fail"`) only if you have real
@@ -76,7 +79,7 @@ Do not hand-write the HTML, CSS, or JavaScript.
                  "id": "a-1-1",
                  "kind": "skill",
                  "code": "skill.referenced(\"my-skill\")",
-                 "note": "Consults the skill file before acting.",
+                 "note": "consults the skill file before acting",
                  "refs": [{ "doc": "skill", "start": 1, "end": 4 }]
                }
              ]
