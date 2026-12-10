@@ -92,7 +92,7 @@ Do not hand-write the HTML, CSS, or JavaScript.
 
    Paths in `docs[].path` are resolved relative to the manifest JSON file
    (or absolute paths). `scripts/build-coverage.mjs` also accepts canonical
-   `coverage.json` v1 manifests (`version: 1`, `docs`, `mappings`).
+   `dyno.coverage.json` v1 manifests (`version: 1`, `docs`, `mappings`).
 
 4. **Build the HTML with `scripts/build-coverage.mjs`.**
 

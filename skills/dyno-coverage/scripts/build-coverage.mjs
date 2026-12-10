@@ -130,7 +130,7 @@ function normalizeTree(rawManifest) {
     }));
   }
   fail(
-    "Manifest error: expected 'tree' array or coverage.json v1 ('version: 1' with 'mappings' array)."
+    "Manifest error: expected 'tree' array or dyno.coverage.json v1 ('version: 1' with 'mappings' array)."
   );
 }
 
