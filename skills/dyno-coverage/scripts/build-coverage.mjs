@@ -2,6 +2,14 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, resolve } from "node:path";
 
+function fail(msg) {
+  console.error(msg);
+  process.exit(1);
+}
+
+const isRecord = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+const isNonEmptyString = (v) => typeof v === "string" && v.length > 0;
+
 function usage(exitCode = 1) {
   console.error(
     "Usage: node build-coverage.mjs <manifest.json> [--out <output.html>]"
@@ -46,18 +54,12 @@ let manifest;
 try {
   manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
 } catch (err) {
-  console.error(`Failed to read manifest ${manifestPath}: ${err.message}`);
-  process.exit(1);
+  fail(`Failed to read manifest ${manifestPath}: ${err.message}`);
 }
 
-if (typeof manifest !== "object" || manifest === null || Array.isArray(manifest)) {
-  console.error("Manifest error: root value must be a JSON object.");
-  process.exit(1);
-}
-
+if (!isRecord(manifest)) fail("Manifest error: root value must be a JSON object.");
 if (!Array.isArray(manifest.docs) || manifest.docs.length === 0) {
-  console.error("Manifest error: 'docs' must be a non-empty array.");
-  process.exit(1);
+  fail("Manifest error: 'docs' must be a non-empty array.");
 }
 
 function splitDocumentLines(text) {
@@ -75,15 +77,9 @@ function normalizeTree(rawManifest) {
     let fileIdx = 0;
     for (let i = 0; i < rawManifest.mappings.length; i++) {
       const m = rawManifest.mappings[i];
-      if (typeof m !== "object" || m === null || Array.isArray(m)) {
-        console.error(`Manifest error: mapping #${i} must be an object.`);
-        process.exit(1);
-      }
-      if (!m.file || !m.scenarioId || !Array.isArray(m.refs)) {
-        console.error(
-          `Manifest error: mapping #${i} must have file, scenarioId, and refs.`
-        );
-        process.exit(1);
+      if (!isRecord(m)) fail(`Manifest error: mapping #${i} must be an object.`);
+      if (!isNonEmptyString(m.file) || !isNonEmptyString(m.scenarioId) || !Array.isArray(m.refs)) {
+        fail(`Manifest error: mapping #${i} must have file, scenarioId, and refs.`);
       }
       const hasAssertionId =
         typeof m.assertionId === "string" && m.assertionId.trim() !== "";
@@ -95,10 +91,7 @@ function normalizeTree(rawManifest) {
           ? `assertion[${m.assertionIndex}]`
           : null;
       if (keyLabel === null) {
-        console.error(
-          `Manifest error: mapping #${i} must set assertionId or assertionIndex.`
-        );
-        process.exit(1);
+        fail(`Manifest error: mapping #${i} must set assertionId or assertionIndex.`);
       }
       let fileEntry = fileMap.get(m.file);
       if (!fileEntry) {
@@ -136,10 +129,9 @@ function normalizeTree(rawManifest) {
       scenarios: Array.from(f.scenariosMap.values()),
     }));
   }
-  console.error(
+  fail(
     "Manifest error: expected 'tree' array or coverage.json v1 ('version: 1' with 'mappings' array)."
   );
-  process.exit(1);
 }
 
 const tree = normalizeTree(manifest);
@@ -149,32 +141,17 @@ const docs = [];
 const docLineCounts = new Map();
 
 for (const d of manifest.docs) {
-  if (
-    typeof d !== "object" ||
-    d === null ||
-    typeof d.id !== "string" ||
-    d.id.length === 0 ||
-    typeof d.path !== "string" ||
-    d.path.length === 0
-  ) {
-    console.error("Manifest error: each doc must have non-empty string 'id' and 'path'.");
-    process.exit(1);
+  if (!isRecord(d) || !isNonEmptyString(d.id) || !isNonEmptyString(d.path)) {
+    fail("Manifest error: each doc must have non-empty string 'id' and 'path'.");
   }
-  if (!DOC_ID_RE.test(d.id)) {
-    console.error(`Manifest error: invalid doc id '${d.id}'.`);
-    process.exit(1);
-  }
-  if (docLineCounts.has(d.id)) {
-    console.error(`Manifest error: duplicate doc id '${d.id}'.`);
-    process.exit(1);
-  }
+  if (!DOC_ID_RE.test(d.id)) fail(`Manifest error: invalid doc id '${d.id}'.`);
+  if (docLineCounts.has(d.id)) fail(`Manifest error: duplicate doc id '${d.id}'.`);
   const resolvedDocPath = isAbsolute(d.path) ? d.path : resolve(manifestDir, d.path);
   let rawContent;
   try {
     rawContent = readFileSync(resolvedDocPath, "utf8");
   } catch (err) {
-    console.error(`Failed to read doc '${d.id}' at ${resolvedDocPath}: ${err.message}`);
-    process.exit(1);
+    fail(`Failed to read doc '${d.id}' at ${resolvedDocPath}: ${err.message}`);
   }
   const content = rawContent.replace(/\r\n?/g, "\n");
   const lineCount = splitDocumentLines(content).length;
@@ -195,75 +172,30 @@ const seenScenarioIds = new Set();
 const seenAssertionIds = new Set();
 
 for (const f of tree) {
-  if (
-    typeof f !== "object" ||
-    f === null ||
-    typeof f.id !== "string" ||
-    f.id.length === 0 ||
-    typeof f.file !== "string" ||
-    f.file.length === 0 ||
-    !Array.isArray(f.scenarios)
-  ) {
-    console.error(`Manifest error: file entry must have string id, file, and scenarios.`);
-    process.exit(1);
+  if (!isRecord(f) || !isNonEmptyString(f.id) || !isNonEmptyString(f.file) || !Array.isArray(f.scenarios)) {
+    fail("Manifest error: file entry must have string id, file, and scenarios.");
   }
-  if (seenFileIds.has(f.id)) {
-    console.error(`Manifest error: duplicate file id '${f.id}'.`);
-    process.exit(1);
-  }
+  if (seenFileIds.has(f.id)) fail(`Manifest error: duplicate file id '${f.id}'.`);
   seenFileIds.add(f.id);
   for (const s of f.scenarios) {
-    if (
-      typeof s !== "object" ||
-      s === null ||
-      typeof s.id !== "string" ||
-      s.id.length === 0 ||
-      typeof s.name !== "string" ||
-      s.name.length === 0 ||
-      !Array.isArray(s.assertions)
-    ) {
-      console.error(`Manifest error: scenario in ${f.file} must have string id, name, and assertions.`);
-      process.exit(1);
+    if (!isRecord(s) || !isNonEmptyString(s.id) || !isNonEmptyString(s.name) || !Array.isArray(s.assertions)) {
+      fail(`Manifest error: scenario in ${f.file} must have string id, name, and assertions.`);
     }
-    if (seenScenarioIds.has(s.id)) {
-      console.error(`Manifest error: duplicate scenario id '${s.id}'.`);
-      process.exit(1);
-    }
+    if (seenScenarioIds.has(s.id)) fail(`Manifest error: duplicate scenario id '${s.id}'.`);
     seenScenarioIds.add(s.id);
     totalScenarios++;
     for (const a of s.assertions) {
-      if (
-        typeof a !== "object" ||
-        a === null ||
-        typeof a.id !== "string" ||
-        a.id.length === 0 ||
-        typeof a.code !== "string" ||
-        a.code.length === 0 ||
-        !Array.isArray(a.refs)
-      ) {
-        console.error(`Manifest error: assertion in ${s.id} must have string id, code, and refs.`);
-        process.exit(1);
+      if (!isRecord(a) || !isNonEmptyString(a.id) || !isNonEmptyString(a.code) || !Array.isArray(a.refs)) {
+        fail(`Manifest error: assertion in ${s.id} must have string id, code, and refs.`);
       }
-      if (a.id.includes(",")) {
-        console.error(`Manifest error: assertion id '${a.id}' must not contain commas.`);
-        process.exit(1);
-      }
-      if (seenAssertionIds.has(a.id)) {
-        console.error(`Manifest error: duplicate assertion id '${a.id}'.`);
-        process.exit(1);
-      }
+      if (a.id.includes(",")) fail(`Manifest error: assertion id '${a.id}' must not contain commas.`);
+      if (seenAssertionIds.has(a.id)) fail(`Manifest error: duplicate assertion id '${a.id}'.`);
       seenAssertionIds.add(a.id);
       totalAssertions++;
       for (const r of a.refs) {
-        if (typeof r !== "object" || r === null) {
-          console.error(`Manifest error: ref in assertion '${a.id}' must be an object.`);
-          process.exit(1);
-        }
+        if (!isRecord(r)) fail(`Manifest error: ref in assertion '${a.id}' must be an object.`);
         const maxLine = docLineCounts.get(r.doc);
-        if (!maxLine) {
-          console.error(`Manifest error: assertion '${a.id}' references unknown doc '${r.doc}'.`);
-          process.exit(1);
-        }
+        if (!maxLine) fail(`Manifest error: assertion '${a.id}' references unknown doc '${r.doc}'.`);
         if (
           !Number.isSafeInteger(r.start) ||
           !Number.isSafeInteger(r.end) ||
@@ -271,10 +203,9 @@ for (const f of tree) {
           r.end < r.start ||
           r.end > maxLine
         ) {
-          console.error(
+          fail(
             `Manifest error: assertion '${a.id}' ref ${r.doc}:${r.start}-${r.end} out of bounds (1..${maxLine}).`
           );
-          process.exit(1);
         }
         for (let ln = r.start; ln <= r.end; ln++) {
           coveredKeys.add(`${r.doc}:${ln}`);
@@ -536,7 +467,7 @@ const html = `<!DOCTYPE html>
     cursor: pointer;
   }
 
-  .md-codeblock .code-line.covered:hover { background: rgba(245, 158, 11, 0.36); }
+  .md-codeblock .code-line.covered:hover, .md-codeblock .code-line.hover-preview { background: rgba(245, 158, 11, 0.36); }
 
   .md-codeblock .code-line.active-hit {
     background: rgba(59, 130, 246, 0.38);
@@ -935,6 +866,22 @@ function wrapLineInline(docId, ln, htmlContent) {
   return '<span class="cov-span" data-doc="' + escapeHtml(docId) + '" data-line="' + ln + '" data-aids="' + escapeHtml(aids.join(",")) + '" title="' + escapeHtml(label) + " L" + ln + " · " + aids.length + " assertion" + (aids.length > 1 ? "s" : "") + '">' + htmlContent + "</span>";
 }
 
+function renderCodeLine(docId, ln, text) {
+  const aids = lineAids(docId, ln);
+  const cls = aids.length ? "code-line covered" : "code-line";
+  const attrs = aids.length ? ' data-aids="' + escapeHtml(aids.join(",")) + '" title="L' + ln + " · " + aids.length + ' assertion(s)"' : "";
+  return '<span class="' + cls + '" data-doc="' + escapeHtml(docId) + '" data-line="' + ln + '"' + attrs + ">" + (escapeHtml(text) || " ") + "</span>";
+}
+
+function renderTableRow(docId, ln, line, cellTag) {
+  const cells = line.trim().replace(/^\\|/, "").replace(/\\|$/, "").split("|").map(c => c.trim());
+  const aids = lineAids(docId, ln);
+  const cls = aids.length ? ' class="cov-row"' : "";
+  const attrs = aids.length ? ' data-aids="' + escapeHtml(aids.join(",")) + '" title="L' + ln + " · " + aids.length + ' assertion(s)"' : "";
+  return '<tr data-doc="' + escapeHtml(docId) + '" data-line="' + ln + '"' + cls + attrs + ">" +
+    cells.map(c => "<" + cellTag + ">" + renderInlineMd(c) + "</" + cellTag + ">").join("") + "</tr>";
+}
+
 function renderMarkdownWithLines(docId, rawText) {
   const lines = splitDocLines(rawText);
   const out = ['<div class="md-render">'];
@@ -945,13 +892,7 @@ function renderMarkdownWithLines(docId, rawText) {
     while (endFm < lines.length && lines[endFm] !== "---") endFm++;
     if (endFm < lines.length) {
       out.push('<div class="md-codeblock">');
-      for (let k = 0; k <= endFm; k++) {
-        const ln = k + 1;
-        const aids = lineAids(docId, ln);
-        const cls = aids.length ? "code-line covered" : "code-line";
-        const attrs = aids.length ? ' data-aids="' + escapeHtml(aids.join(",")) + '" title="L' + ln + " · " + aids.length + ' assertion(s)"' : "";
-        out.push('<span class="' + cls + '" data-doc="' + escapeHtml(docId) + '" data-line="' + ln + '"' + attrs + ">" + (escapeHtml(lines[k]) || " ") + "</span>");
-      }
+      for (let k = 0; k <= endFm; k++) out.push(renderCodeLine(docId, k + 1, lines[k]));
       out.push("</div>");
       i = endFm + 1;
     }
@@ -973,11 +914,7 @@ function renderMarkdownWithLines(docId, rawText) {
       let j = i + 1;
       out.push('<div class="md-codeblock">');
       while (j < lines.length && !lines[j].trim().startsWith("\`\`\`")) {
-        const cln = j + 1;
-        const aids = lineAids(docId, cln);
-        const cls = aids.length ? "code-line covered" : "code-line";
-        const attrs = aids.length ? ' data-aids="' + escapeHtml(aids.join(",")) + '" title="L' + cln + " · " + aids.length + ' assertion(s)"' : "";
-        out.push('<span class="' + cls + '" data-doc="' + escapeHtml(docId) + '" data-line="' + cln + '"' + attrs + ">" + (escapeHtml(lines[j]) || " ") + "</span>");
+        out.push(renderCodeLine(docId, j + 1, lines[j]));
         j++;
       }
       out.push("</div>");
@@ -994,23 +931,10 @@ function renderMarkdownWithLines(docId, rawText) {
     }
 
     if (line.trim().startsWith("|") && i + 1 < lines.length && /^\\|\\s*[-:]+/.test(lines[i + 1].trim())) {
-      const headers = line.trim().replace(/^\\|/, "").replace(/\\|$/, "").split("|").map(c => c.trim());
-      const haids = lineAids(docId, ln);
-      const hcls = haids.length ? ' class="cov-row"' : "";
-      const hattrs = haids.length ? ' data-aids="' + escapeHtml(haids.join(",")) + '" title="L' + ln + " · " + haids.length + ' assertion(s)"' : "";
-      out.push('<div class="md-table-wrap"><table><thead><tr data-doc="' + escapeHtml(docId) + '" data-line="' + ln + '"' + hcls + hattrs + ">");
-      for (const h of headers) out.push("<th>" + renderInlineMd(h) + "</th>");
-      out.push("</tr></thead><tbody>");
+      out.push('<div class="md-table-wrap"><table><thead>' + renderTableRow(docId, ln, line, "th") + "</thead><tbody>");
       i += 2;
       while (i < lines.length && lines[i].trim().startsWith("|")) {
-        const rln = i + 1;
-        const cells = lines[i].trim().replace(/^\\|/, "").replace(/\\|$/, "").split("|").map(c => c.trim());
-        const aids = lineAids(docId, rln);
-        const cls = aids.length ? ' class="cov-row"' : "";
-        const attrs = aids.length ? ' data-aids="' + escapeHtml(aids.join(",")) + '" title="L' + rln + " · " + aids.length + ' assertion(s)"' : "";
-        out.push('<tr data-doc="' + escapeHtml(docId) + '" data-line="' + rln + '"' + cls + attrs + ">");
-        for (const c of cells) out.push("<td>" + renderInlineMd(c) + "</td>");
-        out.push("</tr>");
+        out.push(renderTableRow(docId, i + 1, lines[i], "td"));
         i++;
       }
       out.push("</tbody></table></div>");
@@ -1279,6 +1203,10 @@ leftScroll.addEventListener("mouseover", (e) => {
   }
 });
 
+leftScroll.addEventListener("mouseleave", () => {
+  document.querySelectorAll(".tree-assert.hover-preview").forEach(el => el.classList.remove("hover-preview"));
+});
+
 const treeContainer = document.getElementById("treeContainer");
 treeContainer.addEventListener("click", (e) => {
   const assertEl = e.target.closest(".tree-assert");
@@ -1317,6 +1245,10 @@ treeContainer.addEventListener("mouseover", (e) => {
       });
     }
   }
+});
+
+treeContainer.addEventListener("mouseleave", () => {
+  leftScroll.querySelectorAll(".hover-preview").forEach(el => el.classList.remove("hover-preview"));
 });
 
 document.getElementById("btnModeRendered").addEventListener("click", () => {
@@ -1360,6 +1292,7 @@ document.getElementById("btnClearSel").addEventListener("click", () => {
 document.getElementById("btnClearFilter").addEventListener("click", () => {
   state.filterAssertionIds = null;
   state.filterSourceLabel = "";
+  state.selectedNode = null;
   state.selectedAssertionIds.clear();
   renderTree();
   syncLeftHighlights();
