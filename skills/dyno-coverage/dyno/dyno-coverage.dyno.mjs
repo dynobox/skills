@@ -47,9 +47,14 @@ export default defineDyno({
           tool.called("read_file", { path: "./target-skill/SKILL.md" }),
           tool.called("shell", { includes: "target-skill/SKILL.md" }),
         ]),
-        command.called("node", {
-          argsMatching: [/build-coverage\.mjs$/],
-        }),
+        anyOf([
+          command.called("node", {
+            argsMatching: [/build-coverage\.mjs$/],
+          }),
+          tool.called("shell", {
+            matches: "node\\s+[^\\n]*build-coverage\\.mjs",
+          }),
+        ]),
         artifact.exists("target-skill/dyno/index.html"),
         artifact.contains("target-skill/dyno/index.html", "sample.dyno.mjs"),
         artifact.contains("target-skill/dyno/index.html", "Dynobox Test Tree"),
