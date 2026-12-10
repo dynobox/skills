@@ -85,12 +85,15 @@ function normalizeTree(rawManifest) {
         );
         process.exit(1);
       }
-      const keyLabel =
-        m.assertionId !== undefined
-          ? String(m.assertionId)
-          : m.assertionIndex !== undefined
-            ? `assertion[${m.assertionIndex}]`
-            : null;
+      const hasAssertionId =
+        typeof m.assertionId === "string" && m.assertionId.trim() !== "";
+      const hasAssertionIndex =
+        Number.isSafeInteger(m.assertionIndex) && m.assertionIndex >= 0;
+      const keyLabel = hasAssertionId
+        ? m.assertionId
+        : hasAssertionIndex
+          ? `assertion[${m.assertionIndex}]`
+          : null;
       if (keyLabel === null) {
         console.error(
           `Manifest error: mapping #${i} must set assertionId or assertionIndex.`
@@ -146,8 +149,15 @@ const docs = [];
 const docLineCounts = new Map();
 
 for (const d of manifest.docs) {
-  if (typeof d !== "object" || d === null || !d.id || !d.path) {
-    console.error("Manifest error: each doc must have 'id' and 'path'.");
+  if (
+    typeof d !== "object" ||
+    d === null ||
+    typeof d.id !== "string" ||
+    d.id.length === 0 ||
+    typeof d.path !== "string" ||
+    d.path.length === 0
+  ) {
+    console.error("Manifest error: each doc must have non-empty string 'id' and 'path'.");
     process.exit(1);
   }
   if (!DOC_ID_RE.test(d.id)) {
@@ -185,8 +195,16 @@ const seenScenarioIds = new Set();
 const seenAssertionIds = new Set();
 
 for (const f of tree) {
-  if (typeof f !== "object" || f === null || !f.id || !f.file || !Array.isArray(f.scenarios)) {
-    console.error(`Manifest error: file entry must have id, file, and scenarios.`);
+  if (
+    typeof f !== "object" ||
+    f === null ||
+    typeof f.id !== "string" ||
+    f.id.length === 0 ||
+    typeof f.file !== "string" ||
+    f.file.length === 0 ||
+    !Array.isArray(f.scenarios)
+  ) {
+    console.error(`Manifest error: file entry must have string id, file, and scenarios.`);
     process.exit(1);
   }
   if (seenFileIds.has(f.id)) {
@@ -195,8 +213,16 @@ for (const f of tree) {
   }
   seenFileIds.add(f.id);
   for (const s of f.scenarios) {
-    if (typeof s !== "object" || s === null || !s.id || !s.name || !Array.isArray(s.assertions)) {
-      console.error(`Manifest error: scenario in ${f.file} must have id, name, and assertions.`);
+    if (
+      typeof s !== "object" ||
+      s === null ||
+      typeof s.id !== "string" ||
+      s.id.length === 0 ||
+      typeof s.name !== "string" ||
+      s.name.length === 0 ||
+      !Array.isArray(s.assertions)
+    ) {
+      console.error(`Manifest error: scenario in ${f.file} must have string id, name, and assertions.`);
       process.exit(1);
     }
     if (seenScenarioIds.has(s.id)) {
@@ -206,11 +232,19 @@ for (const f of tree) {
     seenScenarioIds.add(s.id);
     totalScenarios++;
     for (const a of s.assertions) {
-      if (typeof a !== "object" || a === null || !a.id || !a.code || !Array.isArray(a.refs)) {
-        console.error(`Manifest error: assertion in ${s.id} must have id, code, and refs.`);
+      if (
+        typeof a !== "object" ||
+        a === null ||
+        typeof a.id !== "string" ||
+        a.id.length === 0 ||
+        typeof a.code !== "string" ||
+        a.code.length === 0 ||
+        !Array.isArray(a.refs)
+      ) {
+        console.error(`Manifest error: assertion in ${s.id} must have string id, code, and refs.`);
         process.exit(1);
       }
-      if (String(a.id).includes(",")) {
+      if (a.id.includes(",")) {
         console.error(`Manifest error: assertion id '${a.id}' must not contain commas.`);
         process.exit(1);
       }
@@ -960,7 +994,7 @@ function renderMarkdownWithLines(docId, rawText) {
     }
 
     if (line.trim().startsWith("|") && i + 1 < lines.length && /^\\|\\s*[-:]+/.test(lines[i + 1].trim())) {
-      const headers = line.trim().slice(1, -1).split("|").map(c => c.trim());
+      const headers = line.trim().replace(/^\\|/, "").replace(/\\|$/, "").split("|").map(c => c.trim());
       const haids = lineAids(docId, ln);
       const hcls = haids.length ? ' class="cov-row"' : "";
       const hattrs = haids.length ? ' data-aids="' + escapeHtml(haids.join(",")) + '" title="L' + ln + " · " + haids.length + ' assertion(s)"' : "";
@@ -970,7 +1004,7 @@ function renderMarkdownWithLines(docId, rawText) {
       i += 2;
       while (i < lines.length && lines[i].trim().startsWith("|")) {
         const rln = i + 1;
-        const cells = lines[i].trim().slice(1, -1).split("|").map(c => c.trim());
+        const cells = lines[i].trim().replace(/^\\|/, "").replace(/\\|$/, "").split("|").map(c => c.trim());
         const aids = lineAids(docId, rln);
         const cls = aids.length ? ' class="cov-row"' : "";
         const attrs = aids.length ? ' data-aids="' + escapeHtml(aids.join(",")) + '" title="L' + rln + " · " + aids.length + ' assertion(s)"' : "";
